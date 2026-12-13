@@ -13,7 +13,7 @@ Principle: [P5](../DESIGN-PRINCIPLES.md).
 | Relationship | Constraint |
 | --- | --- |
 | Memory source to memory and turn | `FK_source_memory`, `FK_source_turn` |
-| Conflict endpoints | `FK_conflict_left`, `FKconflict_right` |
+| Conflict endpoints | `FK_conflict_left`, `FK_conflict_right` |
 | Superseded-by memory | `FK_memory_superseded` |
 | Tag to memory | `FK_tag_memory` |
 
