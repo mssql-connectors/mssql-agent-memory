@@ -1,13 +1,13 @@
-"""Opt-in permission regression tests with separate deployment and app principals.
+"""Opt-in permission regression tests against a preprovisioned disposable store.
 
-Both connections MUST target the same disposable database. Provision the app user
-as a member of agent_memory_app only; see validation/QUALITY_HARDENING.md.
+Both connections MUST target the same database. Provision the app user as a
+member of agent_memory_app only; see validation/QUALITY_HARDENING.md.
 """
 import json
 import os
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import mssql_python
 import pytest
@@ -15,7 +15,7 @@ import pytest
 from azure_sql_agent_memory import Memory, Scope, SearchOptions, SqlMemoryClient, Turn
 from azure_sql_agent_memory.database import SqlExecutor
 from test_client import Embeddings
-from test_integration import pytestmark as integration_marks, store
+from test_integration import pytestmark as integration_marks
 
 pytestmark = [
     *integration_marks,
@@ -35,12 +35,15 @@ def query(connection_string, statement, parameters=(), scope=None):
         try:
             if scope is not None:
                 SqlExecutor._scope(cursor, scope)
+            # Keep a procedure's nested COMMIT inside a rollback-only outer transaction.
+            cursor.execute("BEGIN TRANSACTION")
             cursor.execute(statement, parameters)
+            while cursor.description is None and cursor.nextset():
+                pass
             return [tuple(row) for row in cursor.fetchall()] if cursor.description else []
         finally:
             cursor.close()
     finally:
-        # Diagnostic and negative-test statements must never persist changes.
         try:
             connection.rollback()
         finally:
@@ -48,8 +51,7 @@ def query(connection_string, statement, parameters=(), scope=None):
 
 
 @pytest.fixture
-def app_store(store):
-    _, scope = store
+def app_store():
     deployment = os.environ["SQL_MEMORY_TEST_CONNECTION_STRING"]
     application = os.environ["SQL_MEMORY_TEST_APP_CONNECTION_STRING"]
     identity = "SELECT CONVERT(nvarchar(128), SERVERPROPERTY('ServerName')), DB_NAME(), USER_NAME()"
@@ -59,14 +61,34 @@ def app_store(store):
     assert app_identity[2] != admin_identity[2], "Use distinct app and deployment database principals"
     assert query(application, "SELECT IS_MEMBER(N'agent_memory_app'), IS_MEMBER(N'db_owner'), "
                  "HAS_PERMS_BY_NAME(DB_NAME(), N'DATABASE', N'CONTROL')") == [(1, 0, 0)]
+    scope = Scope("app-role-test-" + str(uuid4()), "alice")
     client = SqlMemoryClient.connect(application, Embeddings(), embedding_model="integration-test-vector")
-    return client, scope, application
+    client.validate_topology(scope)
+    try:
+        yield client, scope, application
+    finally:
+        connection = mssql_python.connect(deployment, autocommit=False)
+        try:
+            cursor = connection.cursor()
+            try:
+                SqlExecutor._scope(cursor, scope)
+                for table in ("memory_sources", "tags", "conflict_links", "memories", "summaries", "turns"):
+                    cursor.execute(f"DELETE FROM agent_memory.{table} WHERE tenant_id=? AND user_id=?",
+                                   (scope.tenant_id, scope.user_id))
+                connection.commit()
+            finally:
+                cursor.close()
+        finally:
+            try:
+                connection.rollback()
+            finally:
+                connection.close()
 
 
 def test_app_role_roundtrip_topology_and_linked_cleanup(app_store):
     client, scope, application = app_store
     assert client.validate_topology(scope)["scoped_foreign_keys"] == 6
-    turn = Turn("user", "jasmine tea source")
+    turn = Turn("user", "jasmine tea source", turn_id=UUID("abcdefab-cdef-4abc-8def-abcdefabcdef"))
     client.append_turns(scope, "app-role", [turn])
     client.append_turns(scope, "app-role", [turn])
     assert len(client.get_thread(scope, "app-role")) == 1
@@ -76,7 +98,7 @@ def test_app_role_roundtrip_topology_and_linked_cleanup(app_store):
     assert client.upsert_memory(scope, updated) == memory.memory_id
     row, = client.get_memories(scope, thread_id="app-role", tag="after")
     assert row["content"] == updated.content
-    assert json.loads(row["source_turn_ids"]) == [str(turn.turn_id)]
+    assert [UUID(value) for value in json.loads(row["source_turn_ids"])] == [turn.turn_id]
     assert json.loads(row["tags"]) == ["after"]
     assert client.get_memories(scope, tag="before") == []
     hit, = client.search(scope, "jasmine tea", SearchOptions(tag="after"))
@@ -132,7 +154,10 @@ def test_app_role_rls_filters_reads_and_blocks_mismatched_writes(app_store, targ
         finally:
             cursor.close()
     finally:
-        connection.close()
+        try:
+            connection.rollback()
+        finally:
+            connection.close()
     foreign = Scope(scope.tenant_id, "bob") if target == "other_user" else Scope(scope.tenant_id + "-other", scope.user_id)
     for table in TABLES:
         statement = f"SELECT tenant_id,user_id FROM agent_memory.{table}"
@@ -143,12 +168,12 @@ def test_app_role_rls_filters_reads_and_blocks_mismatched_writes(app_store, targ
     assert client.get_thread(foreign, "private") == []
     assert client.get_memories(foreign) == []
     assert client.search(foreign, "private") == []
-    executor = SqlExecutor.from_connection_string(application)
     with pytest.raises(mssql_python.Error, match="(?i)block predicate"):
-        executor.execute(scope, "append_turns", {
-            "tenant_id": foreign.tenant_id, "user_id": foreign.user_id, "thread_id": "blocked",
-            "turns": json.dumps([{"turn_id": str(uuid4()), "role": "user", "content": "must not persist"}]),
-        })
+        query(application,
+              "EXEC agent_memory.append_turns @tenant_id=?, @user_id=?, @thread_id=?, @turns=?",
+              (foreign.tenant_id, foreign.user_id, "blocked",
+               json.dumps([{"turn_id": str(uuid4()), "role": "user", "content": "must not persist"}])),
+              scope)
     assert client.get_thread(foreign, "blocked") == []
 
 
