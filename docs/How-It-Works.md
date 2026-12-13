@@ -275,7 +275,7 @@ sequenceDiagram
     participant Host
     participant SDK
     Host->>SDK: connect(connection, embeddings, model) / Connect(...)
-    SDK-->>Host: Configured client; no open SQL connection
+    SDK-->>Host: Configured client, no open SQL connection
     Note over Host,SDK: Direct constructor additionally permits executor/redactor injection
 ```
 
@@ -287,9 +287,9 @@ sequenceDiagram
     participant SDK
     participant SQL
     Operator->>SDK: create_memory_store(scope) / CreateMemoryStoreAsync(scope)
-    SDK->>SQL: Open with deployment credentials; set both scope keys
+    SDK->>SQL: Open with deployment credentials, set both scope keys
     SDK->>SQL: Run 001_schema.sql then 002_operations.sql in GO batches
-    Note over SDK,SQL: Autocommit DDL; NOT one all-or-nothing setup transaction
+    Note over SDK,SQL: Autocommit DDL, NOT one all-or-nothing setup transaction
     SDK->>SQL: validate_topology (separate operation)
     SQL-->>SDK: Schema/index/RLS/FK metadata
     SDK-->>Operator: Success or explicit error
@@ -325,9 +325,9 @@ sequenceDiagram
     Operator->>SDK: create_vector_index(scope) / CreateVectorIndexAsync(scope)
     SDK->>SQL: Run 003_diskann.sql with scoped deployment connection
     SQL->>SQL: Require 100 visible vectors before new index creation
-    SQL->>SQL: Create DiskANN if absent; verify format at least v3
+    SQL->>SQL: Create DiskANN if absent, verify format at least v3
     SQL-->>SDK: Success or error
-    SDK-->>Operator: Completed or explicit failure; no silent fallback
+    SDK-->>Operator: Completed or explicit failure, no silent fallback
 ```
 
 If a newly created index has a legacy format, the script removes **only that
@@ -342,9 +342,9 @@ sequenceDiagram
     participant SDK
     participant SQL
     App->>SDK: append_turns(scope, thread, turns) / AppendTurnsAsync(...)
-    SDK->>SDK: Check roles, IDs, expiry; redact text
+    SDK->>SDK: Check roles, IDs, expiry, redact text
     SDK->>SQL: append_turns with parameterized JSON batch
-    SQL->>SQL: Transaction: reject changed existing IDs; insert missing IDs
+    SQL->>SQL: Transaction: reject changed existing IDs, insert missing IDs
     SQL-->>SDK: Commit acknowledged
     SDK-->>App: None / completed Task
     Note over App,SQL: No embedding, extraction, or summary generation
@@ -362,11 +362,11 @@ sequenceDiagram
     participant Embeddings as Your embedding provider
     participant SQL
     App->>SDK: upsert_memory(scope, memory) / UpsertMemoryAsync(...)
-    SDK->>SDK: Validate; redact content and structured metadata
+    SDK->>SDK: Validate, redact content and structured metadata
     SDK->>Embeddings: embed(redacted content) / EmbedAsync(...)
     Embeddings-->>SDK: 1536 finite values
     SDK->>SQL: upsert_memory with content, vector and metadata
-    SQL->>SQL: Transaction: upsert; validate sources; replace source/tag sets
+    SQL->>SQL: Transaction: upsert, validate sources, replace source/tag sets
     SQL-->>SDK: Confirm requested memory UUID
     SDK-->>App: UUID / Guid
 ```
@@ -386,7 +386,7 @@ sequenceDiagram
     SDK->>SQL: get_thread with scope and page bounds
     SQL->>SQL: Filter thread, scope, expiry and id greater than cursor
     SQL-->>SDK: Up to limit rows ordered by id
-    SDK-->>App: Turn rows; use last row id for next page
+    SDK-->>App: Turn rows, use last row id for next page
 ```
 
 ### Browse memories
@@ -398,9 +398,9 @@ sequenceDiagram
     participant SQL
     App->>SDK: get_memories(scope, filters, limit, after_id) / GetMemoriesAsync(...)
     SDK->>SQL: get_memories with optional thread, kind and tag
-    SQL->>SQL: Filter scope and expiry; reconstruct source UUIDs and tags
+    SQL->>SQL: Filter scope and expiry, reconstruct source UUIDs and tags
     SQL-->>SDK: Up to limit rows ordered by id
-    SDK-->>App: Memory rows; JSON fields remain strings
+    SDK-->>App: Memory rows, JSON fields remain strings
 ```
 
 Both paging methods accept limit 1-1000 and nonnegative `after_id`. Start at zero,
@@ -420,7 +420,7 @@ sequenceDiagram
     SDK->>Embeddings: Embed redacted query
     Embeddings-->>SDK: 1536-number query vector
     SDK->>SQL: search with model ID, filters, vector and query
-    SQL->>SQL: Rank filtered vector and full-text candidates; fuse with RRF
+    SQL->>SQL: Rank filtered vector and full-text candidates, fuse with RRF
     SQL-->>SDK: Memory rows plus score, vector_rank, lexical_rank
     SDK-->>App: Ranked reference data, possibly an empty list
 ```
@@ -435,8 +435,8 @@ sequenceDiagram
     Worker->>SDK: cleanup_expired(scope, batch_size) / CleanupExpiredAsync(...)
     SDK->>SQL: cleanup_expired with authorized scope
     SQL->>SQL: Select bounded expired memory and turn batches
-    SQL->>SQL: Delete dependent links; clear incoming supersede references
-    SQL->>SQL: Delete expired memories, turns and bounded summary batch; commit
+    SQL->>SQL: Delete dependent links, clear incoming supersede references
+    SQL->>SQL: Delete expired memories, turns and bounded summary batch, commit
     SQL-->>SDK: Completion, no count
     SDK-->>Worker: None / completed Task
 ```
@@ -450,7 +450,7 @@ sequenceDiagram
     participant SDK
     participant Model
     Host->>Provider: before_run / ProvideAIContextAsync hook
-    Provider->>Host: Resolve authenticated scope; reject session rebinding
+    Provider->>Host: Resolve authenticated scope, reject session rebinding
     Provider->>SDK: Search latest nonblank user text
     SDK-->>Provider: Derived-memory rows
     Provider-->>Host: User-context message with untrusted-reference warning
