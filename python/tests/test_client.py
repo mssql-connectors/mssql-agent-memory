@@ -128,10 +128,15 @@ def test_append_turns_is_one_redacted_atomic_batch(core):
 def test_topology_fails_closed(core):
     client, db, _ = core
     db.rows = [{
-        "schema_version": 1, "dimensions": 1536, "column_dimensions": 1536, "fulltext_installed": 1,
-        "fulltext_indexes": 3, "rls_enabled": 1, "rls_predicates": 12, "vector_index_version": 0,
+        "schema_version": 2, "dimensions": 1536, "column_dimensions": 1536, "fulltext_installed": 1,
+        "fulltext_indexes": 3, "rls_enabled": 1, "rls_predicates": 18, "scoped_foreign_keys": 6, "surrogate_primary_keys": 3, "vector_index_version": 0,
     }]
     client.validate_topology(Scope("t", "u"))
+    for key in ("scoped_foreign_keys", "surrogate_primary_keys"):
+        saved = db.rows[0].pop(key)
+        with pytest.raises(TopologyError):
+            client.validate_topology(Scope("t", "u"))
+        db.rows[0][key] = saved
     db.rows[0]["rls_enabled"] = 0
     with pytest.raises(TopologyError):
         client.validate_topology(Scope("t", "u"))
