@@ -94,8 +94,8 @@ class SqlMemoryClient:
     def validate_topology(self, scope: Scope) -> Row:
         rows = self._executor.execute(scope, "validate_topology", {})
         expected = {
-            "schema_version": 1, "dimensions": DIMENSIONS, "column_dimensions": DIMENSIONS,
-            "fulltext_installed": 1, "fulltext_indexes": 3, "rls_enabled": 1, "rls_predicates": 12,
+            "schema_version": 2, "dimensions": DIMENSIONS, "column_dimensions": DIMENSIONS,
+            "fulltext_installed": 1, "fulltext_indexes": 3, "rls_enabled": 1, "rls_predicates": 18, "scoped_foreign_keys": 6, "surrogate_primary_keys": 3,
         }
         if len(rows) != 1 or any(rows[0].get(key) != value for key, value in expected.items()):
             raise TopologyError(f"Incompatible or incomplete SQL memory store: {rows!r}")
