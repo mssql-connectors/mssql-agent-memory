@@ -8,8 +8,9 @@ Design proposals are not implemented API contracts.
 ## Local setup and checks
 
 Use Python 3.11+ and .NET SDK 10. Install the platform-native dependencies listed
-in the README. The Python driver must remain **mssql-python==1.19.0**; do not
-introduce pymssql or pyodbc. From the repository root:
+in the README. The current supported pin is **mssql-python==1.19.0**; retain it
+unless this PR intentionally validates a version upgrade. Python SQL connectivity
+must use mssql-python only; do not introduce pymssql or pyodbc. From the repository root:
 
 ```bash
 python -m venv .venv
