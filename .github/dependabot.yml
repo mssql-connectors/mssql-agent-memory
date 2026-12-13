@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directories:
+      - /python/azure-sql-agent-memory
+      - /python/agent-framework-azure-sql-memory
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: mssql-python
+  - package-ecosystem: nuget
+    directories:
+      - /dotnet/Azure.Sql.AgentMemory
+      - /dotnet/Azure.Sql.AgentMemory.AgentFramework
+      - /dotnet/Azure.Sql.AgentMemory.Tests
+      - /samples/dotnet
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
