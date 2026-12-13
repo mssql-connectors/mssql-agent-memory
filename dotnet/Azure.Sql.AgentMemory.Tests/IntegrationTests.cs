@@ -30,7 +30,7 @@ public sealed class CrossLanguageFactAttribute : FactAttribute
 public sealed class SqlIntegrationCollection;
 
 [Collection("SQL integration")]
-public sealed class IntegrationTests
+public sealed partial class IntegrationTests
 {
     internal sealed class DeterministicEmbeddings : IEmbeddingProvider
     {
@@ -88,7 +88,9 @@ public sealed class IntegrationTests
         {
             await using var connection = await OpenScopedAsync();
             using var command = new SqlCommand(
-                "DELETE FROM agent_memory.conflicts WHERE tenant_id=@tenant AND user_id=@user;" +
+                "DELETE FROM agent_memory.memory_sources WHERE tenant_id=@tenant AND user_id=@user;" +
+                "DELETE FROM agent_memory.tags WHERE tenant_id=@tenant AND user_id=@user;" +
+                "DELETE FROM agent_memory.conflict_links WHERE tenant_id=@tenant AND user_id=@user;" +
                 "DELETE FROM agent_memory.memories WHERE tenant_id=@tenant AND user_id=@user;" +
                 "DELETE FROM agent_memory.summaries WHERE tenant_id=@tenant AND user_id=@user;" +
                 "DELETE FROM agent_memory.turns WHERE tenant_id=@tenant AND user_id=@user;", connection);
