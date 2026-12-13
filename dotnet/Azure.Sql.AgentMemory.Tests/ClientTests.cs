@@ -149,12 +149,20 @@ public sealed class ClientTests
     {
         var db = new FakeExecutor { Rows = [new()
         {
-            ["schema_version"] = 1, ["dimensions"] = 1536, ["column_dimensions"] = 1536,
-            ["fulltext_installed"] = 1, ["fulltext_indexes"] = 3, ["rls_enabled"] = 1, ["rls_predicates"] = 12,
+            ["schema_version"] = 2, ["dimensions"] = 1536, ["column_dimensions"] = 1536,
+            ["fulltext_installed"] = 1, ["fulltext_indexes"] = 3, ["rls_enabled"] = 1, ["rls_predicates"] = 18,
+            ["scoped_foreign_keys"] = 6, ["surrogate_primary_keys"] = 3,
             ["vector_index_version"] = 0
         }] };
         var client = new SqlMemoryClient(db, new FakeEmbeddings(), "test");
         await client.ValidateTopologyAsync(new("t", "u"));
+        foreach (var key in new[] { "scoped_foreign_keys", "surrogate_primary_keys" })
+        {
+            var saved = db.Rows[0][key];
+            db.Rows[0][key] = 0;
+            await Assert.ThrowsAsync<InvalidOperationException>(() => client.ValidateTopologyAsync(new("t", "u")));
+            db.Rows[0][key] = saved;
+        }
         db.Rows[0]["rls_enabled"] = 0;
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.ValidateTopologyAsync(new("t", "u")));
         db.Rows[0]["rls_enabled"] = 1;
