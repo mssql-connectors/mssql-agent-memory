@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Azure.Sql.AgentMemory</PackageId>
+    <Description>Experimental framework-independent SQL agent memory SDK.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <EmbeddedResource Include="../../sql/*.sql" Link="Sql/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

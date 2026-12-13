@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Azure.Sql.AgentMemory.AgentFramework</PackageId>
+    <Description>Experimental Microsoft Agent Framework context adapter for SQL memory.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Azure.Sql.AgentMemory/Azure.Sql.AgentMemory.csproj" />
+    <PackageReference Include="Microsoft.Agents.AI" Version="1.29.0" />
+  </ItemGroup>
+</Project>

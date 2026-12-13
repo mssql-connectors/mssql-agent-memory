@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-framework-azure-sql-memory"
+version = "0.1.0a1"
+description = "Experimental Microsoft Agent Framework context adapter for SQL memory"
+requires-python = ">=3.11"
+dependencies = ["azure-sql-agent-memory==0.1.0a1", "agent-framework-core==1.27.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/agent_framework_azure_sql_memory"]

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../dotnet/Directory.Build.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../dotnet/Azure.Sql.AgentMemory.AgentFramework/Azure.Sql.AgentMemory.AgentFramework.csproj" />
+  </ItemGroup>
+</Project>
