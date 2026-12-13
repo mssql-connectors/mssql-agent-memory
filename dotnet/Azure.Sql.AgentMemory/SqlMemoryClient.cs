@@ -41,8 +41,9 @@ public sealed class SqlMemoryClient
         var rows = await _executor.ExecuteAsync(scope, "validate_topology", new Dictionary<string, object?>(), cancellationToken).ConfigureAwait(false);
         Dictionary<string, int> expected = new()
         {
-            ["schema_version"] = 1, ["dimensions"] = Dimensions, ["column_dimensions"] = Dimensions,
-            ["fulltext_installed"] = 1, ["fulltext_indexes"] = 3, ["rls_enabled"] = 1, ["rls_predicates"] = 12
+            ["schema_version"] = 2, ["dimensions"] = Dimensions, ["column_dimensions"] = Dimensions,
+            ["fulltext_installed"] = 1, ["fulltext_indexes"] = 3, ["rls_enabled"] = 1, ["rls_predicates"] = 18,
+            ["scoped_foreign_keys"] = 6, ["surrogate_primary_keys"] = 3
         };
         if (rows.Count != 1 || expected.Any(pair =>
                 !rows[0].TryGetValue(pair.Key, out var value) || value is null || Convert.ToInt32(value) != pair.Value))
@@ -116,12 +117,12 @@ public sealed class SqlMemoryClient
     public Task<IReadOnlyList<MemoryRow>> GetThreadAsync(
         MemoryScope scope, string threadId, int limit = 100, long afterId = 0, CancellationToken cancellationToken = default)
     {
-        Guard.Identifier(threadId, nameof(threadId));
         Guard.Page(limit, afterId);
+        Guard.Identifier(threadId, nameof(threadId));
         return _executor.ExecuteAsync(scope, "get_thread", new Dictionary<string, object?>
         {
             ["tenant_id"] = scope.TenantId, ["user_id"] = scope.UserId, ["thread_id"] = threadId,
-            ["limit"] = limit, ["after_id"] = afterId
+            ["limit"] = limit, ["after_id"] = afterId,
         }, cancellationToken);
     }
 
