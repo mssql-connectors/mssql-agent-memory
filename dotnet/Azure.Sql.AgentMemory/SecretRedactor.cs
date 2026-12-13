@@ -14,7 +14,7 @@ public sealed class SecretRedactor : ISecretRedactor
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(1);
     private const string Keys = @"password|pwd|api[_-]?key|secret|token|access[_-]?token|client[_-]?secret|accountkey|sharedaccesssignature|sig";
     private static readonly Regex Assignment = new(
-        """(\b(?:KEYS)\b["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s;,&}]+)""".Replace("KEYS", Keys),
+        """(\b(?:KEYS)\b["']?\s*[:=]\s*)(?:\{(?:[^}]|}})*(?:\}|$)|"(?:\\.|""|[^"\\])*(?:"|$)|'(?:\\.|''|[^'\\])*(?:'|$)|[^\s;,&}]+)""".Replace("KEYS", Keys),
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout);
     private static readonly Regex SensitiveKey = new(
         $"^(?:{Keys}|authorization)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, Timeout);
