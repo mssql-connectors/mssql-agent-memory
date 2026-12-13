@@ -1,10 +1,22 @@
 # SQL Agent Memory SDK - experimental Phase 0
 
-A local prototype, not an official Microsoft release. The intended repository is
-`mssql-connectors/mssql-agent-memory`; this workspace has not been pushed or
-committed. Both core SDKs work without Agent Framework.
+An experimental prototype, not an official Microsoft release.
+Both core SDKs work without Agent Framework.
 This is a client/SQL-contract prototype with offline and live Azure SQL
 integration validation, **not a production-ready memory service**.
+
+## Schema v2 revision status
+
+The scoped-FK revision is draft-only. **60 Python tests pass with live SQL;
+current .NET validation is blocked** because the isolated runner rejects the
+`dotnet` executable. Earlier .NET results below refer to schema v1, not v2.
+See [current evidence and merge gates](validation/FK_ENFORCEMENT.md).
+
+Schema v2 requires a fresh store; setup explicitly rejects v1 rather than
+silently migrating data. Sources and tags are relational tables, all six
+relationships have trusted same-tenant/user composite FKs, and topology checks
+validate their mappings. Public UUID and JSON-array SDK contracts remain.
+Source turns must be stored before a memory references them.
 
 ## What is implemented
 
@@ -17,7 +29,7 @@ integration validation, **not a production-ready memory service**.
 | .NET | `Azure.Sql.AgentMemory`; `Microsoft.Data.SqlClient`; cancellable async API; .NET 10 |
 | Adapters | `agent-framework-azure-sql-memory` / `Azure.Sql.AgentMemory.AgentFramework`, compiled/imported against real pinned framework packages |
 | Phase 1 foundation | Secret redaction before embedding/storage, provenance/metadata/tags/activation storage, TTL read filtering and bounded per-scope cleanup |
-| Validation | 39 Python and 29 .NET tests passed against a dedicated Azure SQL test container, with zero skips; includes DiskANN and Python/.NET interoperability |
+| Validation | v2: 60 Python tests passed, zero skips; .NET blocked. Historical v1: 39 Python / 29 .NET passed, including interoperability. |
 
 The schema can store procedural and episodic records, but **does not derive
 them**. There are no fake LLM extraction results or no-op processing methods.
@@ -105,7 +117,7 @@ dotnet test dotnet/Azure.Sql.AgentMemory.sln --verbosity minimal
 ```
 
 Without SQL environment variables, tests make no network/model/SQL calls after
-package restoration: five Python SQL tests and six .NET SQL/interop tests skip.
+package restoration: 26 Python SQL tests and nine .NET SQL/interop tests skip.
 To run them live, use a **disposable database**, never a production connection
 string. Setup creates the SDK schema; tests insert and delete only their own
 generated scopes, and leave the schema/indexes available for inspection.
@@ -304,7 +316,8 @@ as trusted identity.
 - Redaction is not prompt-injection protection. Retrieved facts/procedures are
   untrusted and require host policy, tool authorization and provenance review.
 - TTL expires reads immediately by UTC server time. `cleanup_expired` deletes a
-  bounded batch per table/scope and removes conflict links first. There is no
+  bounded batch per parent table/scope, removes source/tag/conflict links and
+  clears supersession references before deleting parents. There is no
   automatic cleanup job yet; schedule this procedure from a trusted worker and
   enumerate authorized scopes outside this prototype.
 - Setup/topology validation require schema metadata visibility. Do not treat a
@@ -372,14 +385,14 @@ sql-agent-memory/
       pyproject.toml
       src/agent_framework_azure_sql_memory/{__init__,provider}.py
     pytest.ini
-    tests/{test_client,test_provider,test_integration}.py
+    tests/{test_client,test_provider,test_integration,test_foreign_keys}.py
     tests/cross_language.py
   dotnet/
     Azure.Sql.AgentMemory.sln
     Directory.Build.props
     Azure.Sql.AgentMemory/{Models,SecretRedactor,SqlMemoryExecutor,SqlMemoryClient}.cs
     Azure.Sql.AgentMemory.AgentFramework/SqlMemoryContextProvider.cs
-    Azure.Sql.AgentMemory.Tests/{ClientTests,ProviderTests,SqlSyntaxTests,IntegrationTests}.cs
+    Azure.Sql.AgentMemory.Tests/{ClientTests,ProviderTests,SqlSyntaxTests,IntegrationTests,ForeignKeyTests}.cs
   samples/
     python/{standalone,framework}.py
     dotnet/{SqlMemory.Sample.csproj,Program.cs}
