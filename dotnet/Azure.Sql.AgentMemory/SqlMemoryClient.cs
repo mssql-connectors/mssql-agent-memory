@@ -117,12 +117,12 @@ public sealed class SqlMemoryClient
     public Task<IReadOnlyList<MemoryRow>> GetThreadAsync(
         MemoryScope scope, string threadId, int limit = 100, long afterId = 0, CancellationToken cancellationToken = default)
     {
-        Guard.Page(limit, afterId);
         Guard.Identifier(threadId, nameof(threadId));
+        Guard.Page(limit, afterId);
         return _executor.ExecuteAsync(scope, "get_thread", new Dictionary<string, object?>
         {
             ["tenant_id"] = scope.TenantId, ["user_id"] = scope.UserId, ["thread_id"] = threadId,
-            ["limit"] = limit, ["after_id"] = afterId,
+            ["limit"] = limit, ["after_id"] = afterId
         }, cancellationToken);
     }
 
