@@ -11,7 +11,7 @@ public sealed class SecurityTests
     [InlineData("password=\"alpha\"\"bravo;charlie\";mode=safe", "password=[REDACTED];mode=safe")]
     [InlineData("password='alpha''bravo;charlie';mode=safe", "password=[REDACTED];mode=safe")]
     [InlineData("PWD={alpha;bravo", "PWD=[REDACTED]")]
-    [InlineData("password=\"alpha;bravo", "PWD=[REDACTED]")]
+    [InlineData("password=\"alpha;bravo", "password=[REDACTED]")]
     [InlineData("PWD={};Database=memory", "PWD=[REDACTED];Database=memory")]
     [InlineData("A normal memory about tea.", "A normal memory about tea.")]
     public void DelimitedSecretIsRemovedCompletely(string text, string expected)
