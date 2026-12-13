@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "azure-sql-agent-memory"
+version = "0.1.0a1"
+description = "Experimental SQL-backed agent memory, independent of agent frameworks"
+requires-python = ">=3.11"
+dependencies = ["mssql-python==1.19.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "build>=1.2,<2"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/azure_sql_agent_memory"]
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"

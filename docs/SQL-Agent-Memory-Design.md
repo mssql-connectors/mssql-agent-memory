@@ -260,7 +260,7 @@ prompts, which forbid storing them.
 ## 5. Schema
 
 One schema, default `agent_memory`. All tables carry `tenant_id` and
-`user_id`; `thread_id` is a plain column, not part of any key — everything
+`user_id`; `thread_id` is a filter, not the row identity — everything
 one owner knows is queryable together, and cross-thread recall is a filter,
 not a fan-out.
 
@@ -270,9 +270,9 @@ GO
 
 CREATE TABLE agent_memory.turns (
     id            UNIQUEIDENTIFIER NOT NULL DEFAULT NEWSEQUENTIALID(),
-    tenant_id     NVARCHAR(256)    NOT NULL,
-    user_id       NVARCHAR(256)    NOT NULL,
-    thread_id     NVARCHAR(256)    NOT NULL,
+    tenant_id     NVARCHAR(128)    NOT NULL,
+    user_id       NVARCHAR(128)    NOT NULL,
+    thread_id     NVARCHAR(128)    NOT NULL,
     role          NVARCHAR(16)     NOT NULL
                   CHECK (role IN ('user','agent','tool','system')),
     content       NVARCHAR(MAX)    NOT NULL,
@@ -282,7 +282,8 @@ CREATE TABLE agent_memory.turns (
     embedding     VECTOR(3072)     NULL,      -- dimension set at store creation
     expires_at    DATETIME2(3)     NULL,
     created_at    DATETIME2(3)     NOT NULL DEFAULT SYSUTCDATETIME(),
-    CONSTRAINT PK_turns PRIMARY KEY (tenant_id, user_id, created_at, id)
+    CONSTRAINT PK_turns PRIMARY KEY (id),
+    CONSTRAINT UQ_turn_scope UNIQUE (id, tenant_id, user_id)
 );
 ```
 
@@ -293,9 +294,9 @@ toolkit likewise co-locates them in one container), discriminated by
 ```sql
 CREATE TABLE agent_memory.memories (
     id               UNIQUEIDENTIFIER NOT NULL DEFAULT NEWSEQUENTIALID(),
-    tenant_id        NVARCHAR(256)    NOT NULL,
-    user_id          NVARCHAR(256)    NOT NULL,
-    thread_id        NVARCHAR(256)    NULL,   -- origin thread, if any
+    tenant_id        NVARCHAR(128)    NOT NULL,
+    user_id          NVARCHAR(128)    NOT NULL,
+    thread_id        NVARCHAR(128)    NULL,   -- origin thread, if any
     memory_type      NVARCHAR(16)     NOT NULL
                      CHECK (memory_type IN ('fact','episodic','procedural')),
     content          NVARCHAR(MAX)    NOT NULL,
@@ -329,7 +330,10 @@ CREATE TABLE agent_memory.memories (
     expires_at       DATETIME2(3)     NULL,   -- episodes: created_at + 90 days
     created_at       DATETIME2(3)     NOT NULL DEFAULT SYSUTCDATETIME(),
     updated_at       DATETIME2(3)     NOT NULL DEFAULT SYSUTCDATETIME(),
-    CONSTRAINT PK_memories PRIMARY KEY (tenant_id, user_id, id)
+    CONSTRAINT PK_memories PRIMARY KEY (id),
+    CONSTRAINT UQ_memory_scope UNIQUE (id, tenant_id, user_id),
+    CONSTRAINT FK_memory_superseded FOREIGN KEY (superseded_by, tenant_id, user_id)
+        REFERENCES agent_memory.memories (id, tenant_id, user_id)
 );
 ```
 
@@ -339,12 +343,16 @@ Provenance as a real join table instead of an id array:
 CREATE TABLE agent_memory.memory_sources (
     memory_id  UNIQUEIDENTIFIER NOT NULL,
     turn_id    UNIQUEIDENTIFIER NOT NULL,
-    tenant_id  NVARCHAR(256)    NOT NULL,
-    user_id    NVARCHAR(256)    NOT NULL,
-    CONSTRAINT PK_memory_sources PRIMARY KEY (memory_id, turn_id)
+    tenant_id  NVARCHAR(128)    NOT NULL,
+    user_id    NVARCHAR(128)    NOT NULL,
+    CONSTRAINT PK_memory_sources PRIMARY KEY (memory_id, turn_id),
+    CONSTRAINT FK_source_memory FOREIGN KEY (memory_id, tenant_id, user_id)
+        REFERENCES agent_memory.memories (id, tenant_id, user_id),
+    CONSTRAINT FK_source_turn FOREIGN KEY (turn_id, tenant_id, user_id)
+        REFERENCES agent_memory.turns (id, tenant_id, user_id)
 );
--- FKs to memories/turns where key shape allows; otherwise enforced by
--- the SDK within the write transaction and checked by validate_topology().
+CREATE UNIQUE INDEX UQ_turn_owner ON agent_memory.turns (tenant_id, user_id, created_at, id);
+CREATE UNIQUE INDEX UQ_memory_owner ON agent_memory.memories (tenant_id, user_id, id);
 ```
 
 Summaries, conflicts, cursors, tags:
@@ -352,34 +360,40 @@ Summaries, conflicts, cursors, tags:
 ```sql
 CREATE TABLE agent_memory.summaries (
     id           UNIQUEIDENTIFIER NOT NULL DEFAULT NEWSEQUENTIALID(),
-    tenant_id    NVARCHAR(256)    NOT NULL,
-    user_id      NVARCHAR(256)    NOT NULL,
+    tenant_id    NVARCHAR(128)    NOT NULL,
+    user_id      NVARCHAR(128)    NOT NULL,
     summary_type NVARCHAR(16)     NOT NULL CHECK (summary_type IN ('thread','user')),
-    thread_id    NVARCHAR(256)    NULL,       -- NULL for user summary
+    thread_id    NVARCHAR(128)    NULL,       -- NULL for user summary
     content      NVARCHAR(MAX)    NOT NULL,
     embedding    VECTOR(3072)     NULL,
     covers_until DATETIME2(3)     NULL,       -- watermark of turns folded in
     created_at   DATETIME2(3)     NOT NULL DEFAULT SYSUTCDATETIME(),
-    CONSTRAINT PK_summaries PRIMARY KEY (tenant_id, user_id, id)
+    CONSTRAINT PK_summaries PRIMARY KEY (id),
+    CONSTRAINT UQ_summary_scope UNIQUE (id, tenant_id, user_id)
 );
+CREATE UNIQUE INDEX UQ_summary_owner ON agent_memory.summaries (tenant_id, user_id, id);
 -- Latest summary per (tenant, user, type, thread) via filtered unique index
 -- on a computed is_current flag, or simply MAX(created_at) point reads.
 
 CREATE TABLE agent_memory.conflict_links (
-    tenant_id  NVARCHAR(256)    NOT NULL,
-    user_id    NVARCHAR(256)    NOT NULL,
+    tenant_id  NVARCHAR(128)    NOT NULL,
+    user_id    NVARCHAR(128)    NOT NULL,
     fact_a     UNIQUEIDENTIFIER NOT NULL,
     fact_b     UNIQUEIDENTIFIER NOT NULL,
     kind       NVARCHAR(16)     NOT NULL CHECK (kind IN ('update','inconsistent')),
     created_at DATETIME2(3)     NOT NULL DEFAULT SYSUTCDATETIME(),
     CONSTRAINT PK_conflict_links PRIMARY KEY (tenant_id, user_id, fact_a, fact_b),
-    CONSTRAINT CK_conflict_order CHECK (fact_a < fact_b)
+    CONSTRAINT CK_conflict_order CHECK (fact_a < fact_b),
+    CONSTRAINT FK_conflict_left FOREIGN KEY (fact_a, tenant_id, user_id)
+        REFERENCES agent_memory.memories (id, tenant_id, user_id),
+    CONSTRAINT FK_conflict_right FOREIGN KEY (fact_b, tenant_id, user_id)
+        REFERENCES agent_memory.memories (id, tenant_id, user_id)
 );
 
 CREATE TABLE agent_memory.cursors (
-    tenant_id   NVARCHAR(256) NOT NULL,
-    user_id     NVARCHAR(256) NOT NULL,
-    thread_id   NVARCHAR(256) NOT NULL DEFAULT '',  -- '' = user-scoped cursor
+    tenant_id   NVARCHAR(128) NOT NULL,
+    user_id     NVARCHAR(128) NOT NULL,
+    thread_id   NVARCHAR(128) NOT NULL DEFAULT '',  -- '' = user-scoped cursor
     step        NVARCHAR(32)  NOT NULL,  -- extract/episodes/summary/dedup/procedural
     turn_count  BIGINT        NOT NULL DEFAULT 0,
     last_turn_at DATETIME2(3) NULL,
@@ -389,16 +403,41 @@ CREATE TABLE agent_memory.cursors (
 );
 
 CREATE TABLE agent_memory.tags (
-    tenant_id   NVARCHAR(256)    NOT NULL,
-    user_id     NVARCHAR(256)    NOT NULL,
+    tenant_id   NVARCHAR(128)    NOT NULL,
+    user_id     NVARCHAR(128)    NOT NULL,
     memory_id   UNIQUEIDENTIFIER NOT NULL,
     memory_type NVARCHAR(16)     NOT NULL,
-    tag         NVARCHAR(256)    NOT NULL,
-    CONSTRAINT PK_tags PRIMARY KEY (tenant_id, user_id, memory_id, tag)
+    tag         NVARCHAR(128)    NOT NULL,
+    CONSTRAINT PK_tags PRIMARY KEY (tenant_id, user_id, memory_id, tag),
+    CONSTRAINT FK_tag_memory FOREIGN KEY (memory_id, tenant_id, user_id)
+        REFERENCES agent_memory.memories (id, tenant_id, user_id)
 );
 ```
 
 Notes:
+
+- **Engine-enforced ownership:** all six relationships use real composite FKs
+  to `(id, tenant_id, user_id)` candidate keys. No SDK-only FK fallback.
+  Single-column surrogate PKs remain suitable for full-text/DiskANN indexes;
+  tenant/user lookup shapes are separate unique indexes. All FKs use NO ACTION.
+- **Executable Phase 0 schema v2:** `sql/001_schema.sql` is canonical, bundled
+  into Python and embedded in .NET. It uses integer identity PKs (turns: bigint;
+  memories/summaries: int), scoped public UUIDs, 128-code-unit BIN2 scope keys,
+  and VECTOR(1536); this sketch retains future-phase fields and UUID examples.
+  CHECK constraints reject trailing-space scope aliases in the executable DDL.
+  `memory_sources` and `tags` are canonical relational storage; SDK source UUID
+  and tag arrays are projected on reads, not separately persisted copies.
+- **Deployment:** v2 is fresh-store-only; v1 deployment fails explicitly without
+  altering v1 tables. Migration/backfill must validate every tenant's references
+  under a separately reviewed migration; never drop production data to upgrade.
+- **Writes and TTL:** sources must exist in the same scope before upsert; missing
+  sources roll back the entire write. Duplicate source/tag inputs become sets
+  ordered by first occurrence. TTL cleanup explicitly removes dependent links,
+  clears supersession references, then deletes expired parents atomically.
+  Expiring a source turn removes its provenance link from surviving memories.
+- **Topology:** both SDKs require schema v2, three single-id PKs, six enabled,
+  trusted, noncascading FKs with exact endpoint/column mappings, and 18 RLS
+  predicates. Missing/disabled/untrusted/wrong-key FKs fail validation.
 
 - **Embedding dimension** is fixed at store creation (e.g. 3072 for
   `text-embedding-3-large`, 1536 for `text-embedding-3-small`, 384 for a
@@ -410,7 +449,7 @@ Notes:
   with the Cosmos toolkit's semantics (merged_from, reasons, conflict
   following); temporal history can be layered underneath for audit.
 - **Identifiers** (`tenant_id`, `user_id`, `thread_id`): non-empty strings,
-  ≤256 chars, no leading/trailing whitespace; validated client-side,
+  ≤128 UTF-16 code units, no leading/trailing whitespace; validated client-side,
   matching Cosmos toolkit rules so ids are portable across backends.
 
 ---
@@ -455,8 +494,7 @@ CREATE VECTOR INDEX IX_summaries_embedding
 -- Full-text (BM25)
 CREATE FULLTEXT CATALOG agent_memory_ft AS DEFAULT;
 CREATE FULLTEXT INDEX ON agent_memory.memories (content)
-    KEY INDEX PK_memories;   -- requires a unique single-column key in practice;
-                             -- see note below
+    KEY INDEX PK_memories;   -- single-column surrogate key
 CREATE FULLTEXT INDEX ON agent_memory.turns (content)
     KEY INDEX PK_turns;
 CREATE FULLTEXT INDEX ON agent_memory.summaries (content)
@@ -466,10 +504,8 @@ CREATE FULLTEXT INDEX ON agent_memory.summaries (content)
 Implementation notes:
 
 - Full-text indexes need a unique, single-column, non-nullable key index.
-  If the clustered PK is composite `(tenant_id, user_id, id)`, add a
-  unique nonclustered index on `id` alone as the full-text key. (Exact
-  key shape is an implementation detail to settle in the POC; the design
-  only requires stable point identity plus owner-ordered scans.)
+  The surrogate PKs in §5 provide that key directly. Separate scoped
+  unique indexes support owner lookups and composite foreign keys.
 - DiskANN vector indexes support insert/update/delete with asynchronous
   maintenance; queries can combine ANN retrieval with ordinary filters,
   joins, and security predicates. For small per-user memory sets, exact
@@ -680,9 +716,12 @@ WITH (STATE = ON);
 expired rows immediately, and a cleanup job deletes them in batches:
 
 ```sql
-DELETE TOP (1000) FROM agent_memory.memories
-WHERE expires_at IS NOT NULL AND expires_at <= SYSUTCDATETIME();
+EXEC agent_memory.cleanup_expired
+    @tenant_id = @tenant, @user_id = @user, @batch_size = 1000;
 ```
+
+The procedure removes dependent links before parents in one transaction;
+raw parent deletes are rejected while references remain.
 
 Run from the remote processor Function on a timer, SQL Agent (Managed
 Instance / on-premises), or an elastic job. Same mechanism can enforce
@@ -785,9 +824,9 @@ the packaged toolkit. The gap is product, not capability.
 3. **Vector index maturity per target.** DiskANN GA status and syntax
    differ across Azure SQL Database, Managed Instance, SQL Server 2025,
    and Fabric; the SDK needs capability detection and exact-kNN fallback.
-4. **Full-text key shape.** Settle clustered PK vs. full-text unique key
-   (§6) with real query plans; also full-text language/stopword defaults
-   per tenant.
+4. **Full-text tuning.** The single-id PK and scoped unique-key shape
+   is settled (§5–6); validate plans and full-text language/stopword
+   defaults per tenant.
 5. **Change Tracking vs. CDC vs. SQL trigger binding** for the remote
    processor across tiers; retention windows vs. processor downtime.
 6. **Embedding dimension lock-in.** Store creation fixes `VECTOR(n)`;
