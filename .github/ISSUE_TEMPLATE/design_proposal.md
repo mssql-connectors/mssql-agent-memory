@@ -4,7 +4,7 @@ about: Discuss a change to an architectural boundary before a code PR
 title: '[Design] '
 ---
 
-Thank you for helping shape SQL agent memory. Please read [Design principles](../../docs/DESIGN-PRINCIPLES.md) and [external issue triage](../../docs/EXTERNAL-ISSUE-TRIAGE.md). Design-conflict issues remain open for discussion; a proposal is not approval to change a boundary.
+Thank you for helping shape SQL agent memory. Please read [Design principles](https://github.com/mssql-connectors/mssql-agent-memory/blob/main/docs/DESIGN-PRINCIPLES.md) and [external issue triage](https://github.com/mssql-connectors/mssql-agent-memory/blob/main/docs/EXTERNAL-ISSUE-TRIAGE.md). Design-conflict issues remain open for discussion; a proposal is not approval to change a boundary.
 
 Do not include credentials, connection strings, access tokens, private tenant data or memory content. Use synthetic examples. Report suspected exposure privately to a known maintainer rather than in this issue.
 
