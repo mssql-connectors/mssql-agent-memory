@@ -20,7 +20,7 @@ def cleanup(connection_string, scope):
         cursor = connection.cursor()
         try:
             SqlExecutor._scope(cursor, scope)
-            for table in ("conflicts", "memories", "summaries", "turns"):
+            for table in ("memory_sources", "tags", "conflict_links", "memories", "summaries", "turns"):
                 cursor.execute(
                     f"DELETE FROM agent_memory.{table} WHERE tenant_id=? AND user_id=?",
                     (scope.tenant_id, scope.user_id),
