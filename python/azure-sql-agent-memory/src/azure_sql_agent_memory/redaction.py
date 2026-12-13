@@ -8,7 +8,8 @@ _SENSITIVE = re.compile(
 _ASSIGNMENT = re.compile(
     r"""(?ix)(\b(?:password|pwd|api[_-]?key|secret|token|access[_-]?token|
     client[_-]?secret|accountkey|sharedaccesssignature|sig)\b["']?\s*[:=]\s*)
-    (?:"[^"]*"|'[^']*'|[^\s;,&}]+)"""
+    (?:\{(?:[^}]|}})*(?:\}|$)|"(?:\\.|""|[^"\\])*(?:"|$)|
+    '(?:\\.|''|[^'\\])*(?:'|$)|[^\s;,&}]+)"""
 )
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _API_KEY = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b")
